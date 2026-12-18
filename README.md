@@ -1,20 +1,38 @@
-# Dokedu Homebrew tap
+# Dokedu Homebrew Tap
 
-## Scribe
+Install and update Dokedu apps on macOS with [Homebrew](https://brew.sh).
 
-Scribe types what you say in the app you're using. It runs on Apple Silicon
-Macs with macOS 27 or later. Setup downloads a 2.3 GB speech model once.
-After that, dictation works offline.
+## Apps
 
-Check [Releases](https://github.com/dokedu/homebrew-tap/releases) for signed
-builds. Once the first release is available, install Scribe with:
+| App | Cask | Description | Requirements |
+| --- | --- | --- | --- |
+| [Scribe](#scribe) | `scribe` | Offline dictation | Apple Silicon, macOS 27 or later |
+
+See [Releases](https://github.com/dokedu/homebrew-tap/releases) for available builds. An app becomes installable when its first cask is published.
+
+## Install
+
+Add the tap once:
 
 ```sh
-brew install --cask dokedu/tap/scribe
+brew tap dokedu/tap
 ```
 
-To update:
+Replace `<cask>` with the name from the table:
 
 ```sh
-brew upgrade --cask dokedu/tap/scribe
+brew install --cask dokedu/tap/<cask>
 ```
+
+## Update or uninstall
+
+```sh
+brew upgrade --cask dokedu/tap/<cask>
+brew uninstall --cask dokedu/tap/<cask>
+```
+
+## App notes
+
+### Scribe
+
+Hold a shortcut to dictate into the app you're using. Setup downloads a 2.3 GB speech model once. After that, dictation works offline.
