@@ -1,6 +1,6 @@
 cask "scribe" do
-  version "0.1.3"
-  sha256 "f021a6a806e7aa90509c9ff6ceeedebd785047707c38baf9d575b76ef5070a62"
+  version "0.1.4"
+  sha256 "4e648b3c2289ba0d2c81e60f0286771f27e189c813378b249239c9a8631a4478"
 
   url "https://github.com/dokedu/homebrew-tap/releases/download/v#{version}/Scribe-#{version}.zip"
   name "Scribe"
