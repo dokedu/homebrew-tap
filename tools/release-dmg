@@ -1,0 +1,94 @@
+#!/bin/bash
+# Called from an app checkout by its mise release task.
+set -euo pipefail
+die() { echo "$*" >&2; exit 1; }
+[[ $# == 5 ]] || die 'Expected: mise run release 0.x.x'
+app=$1 source=$2 workflow=$3 plist=$4 version=$5
+[[ $version =~ ^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || die 'Versions must be 0.x.x'
+case "$app" in
+    Fold)
+        token=fold
+        desc="Chromium browser for Apple Silicon"
+        homepage=https://foldbrowser.com/
+        minimum=14
+        ;;
+    Stillframe)
+        token=stillframe
+        desc="Capture screenshots and screen recordings"
+        homepage=https://github.com/dokedu/homebrew-tap#stillframe
+        minimum=15.2
+        ;;
+    *) die 'Unknown app' ;;
+esac
+tap=dokedu/homebrew-tap
+tag="$token-v$version"
+file="$app-$version.dmg"
+work=$(mktemp -d "${TMPDIR:-/tmp}/$token-release.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+gh repo clone "$tap" "$work/tap" -- --depth 1 --branch main
+cask="Casks/$token.rb"
+if [[ -f "$work/tap/$cask" ]]; then
+    current=$(awk -F'"' '/^  version "/ {print $2}' "$work/tap/$cask")
+    ruby -rrubygems -e 'exit(Gem::Version.new(ARGV[0]) > Gem::Version.new(ARGV[1]))' \
+        "$version" "$current" || die "Choose a version newer than $current"
+fi
+
+# A maintainer can resume after signing without access to the release Mac.
+if ! gh release view "v$version" -R "$source" >/dev/null 2>&1; then
+    [[ $(plutil -extract CFBundleShortVersionString raw "$plist") == "$version" ]] ||
+        die "Update $plist to $version before signing"
+    [[ $(git branch --show-current) == main && -z $(git status --porcelain) &&
+       $(git rev-parse HEAD) == "$(gh api "repos/$source/commits/main" --jq .sha)" ]] ||
+        die 'Sign from a clean checkout of the latest main'
+    run=$(gh api -X POST "repos/$source/actions/workflows/$workflow/dispatches" \
+        -f ref=main -f 'inputs[channel]=stable' -F return_run_details=true --jq .workflow_run_id)
+    [[ $run =~ ^[0-9]+$ ]] || die 'Check the signing workflow and rerun after it succeeds'
+    gh run watch "$run" -R "$source" --exit-status
+fi
+[[ $(gh release view "v$version" -R "$source" --json isDraft,isPrerelease,tagName \
+    --jq 'select(.isDraft == false and .isPrerelease == false) | .tagName') == "v$version" ]] ||
+    die 'A published stable build is required'
+cd "$work"
+gh release download "v$version" -R "$source" -p "$app-$version-*-arm64.dmg*"
+images=("$app-$version-"*-arm64.dmg)
+[[ ${#images[@]} == 1 && -f ${images[0]} ]] || die 'Expected one stable DMG'
+image=${images[0]}
+build=${image#"$app-$version-"}
+[[ ${build%-arm64.dmg} =~ ^[0-9]+$ ]] || die 'Invalid build number'
+sha=$(shasum -a 256 "$image" | cut -d' ' -f1)
+[[ $(cat "$image.sha256") == "$sha  $image" ]] || die 'Invalid checksum'
+xcrun stapler validate "$image"
+spctl --assess --type open --context context:primary-signature "$image"
+codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "SBCG8P4V8K"' "$image"
+mv "$image" "$file"
+cd tap
+cat > "$cask" <<RUBY
+cask "$token" do
+  version "$version"
+  sha256 "$sha"
+
+  url "https://github.com/$tap/releases/download/$token-v#{version}/$app-#{version}.dmg"
+  name "$app"
+  desc "$desc"
+  homepage "$homepage"
+
+  depends_on arch: :arm64
+  depends_on macos: ">= $minimum"
+
+  app "$app.app"
+end
+RUBY
+ruby -c "$cask"
+git add -- "$cask"
+git diff --cached --check
+git -c user.email="$(gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"')" \
+    commit -m "chore(cask): update $app to $version"
+if ! gh release view "$tag" -R "$tap" >/dev/null 2>&1; then
+    gh release create "$tag" "../$file" -R "$tap" --target main --title "$app $version" \
+        --notes "${RELEASE_NOTES:-Apple Silicon, macOS $minimum or later.}"
+fi
+# On retry, never replace an existing asset or publish a mismatched cask.
+curl -q -fsSL --retry 4 --retry-all-errors \
+    "https://github.com/$tap/releases/download/$tag/$file" -o ../public.dmg
+cmp "../$file" ../public.dmg
+git push origin HEAD:main
