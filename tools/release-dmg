@@ -11,12 +11,14 @@ case "$app" in
         desc="Chromium browser for Apple Silicon"
         homepage=https://foldbrowser.com/
         minimum=14
+        macos=sonoma
         ;;
     Stillframe)
         token=stillframe
         desc="Capture screenshots and screen recordings"
         homepage=https://github.com/dokedu/homebrew-tap#stillframe
         minimum=15.2
+        macos=sequoia
         ;;
     *) die 'Unknown app' ;;
 esac
@@ -73,11 +75,19 @@ cask "$token" do
   homepage "$homepage"
 
   depends_on arch: :arm64
-  depends_on macos: ">= $minimum"
+  depends_on macos: :$macos
 
   app "$app.app"
-end
 RUBY
+if [[ $token == stillframe ]]; then
+    cat >> "$cask" <<'RUBY'
+
+  preflight do
+    raise "Stillframe requires macOS 15.2 or later" if MacOS.full_version < "15.2"
+  end
+RUBY
+fi
+echo 'end' >> "$cask"
 ruby -c "$cask"
 git add -- "$cask"
 git diff --cached --check
