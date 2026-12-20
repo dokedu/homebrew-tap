@@ -20,7 +20,8 @@ Add the tap once:
 brew tap dokedu/tap
 ```
 
-Replace `<cask>` with the name from the table:
+Replace `<cask>` with the name from the table. If Homebrew requires trust,
+review the [cask](Casks/) and run `brew trust --cask dokedu/tap/<cask>` first.
 
 ```sh
 brew install --cask dokedu/tap/<cask>
