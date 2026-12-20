@@ -8,7 +8,7 @@ cask "fold" do
   homepage "https://foldbrowser.com/"
 
   depends_on arch: :arm64
-  depends_on macos: ">= 14"
+  depends_on macos: :sonoma
 
   app "Fold.app"
 end
